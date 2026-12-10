@@ -1,6 +1,6 @@
 [project]
 name = "fastapi-course-project"
-version = "0.7.0"
+version = "0.8.0"
 description = "Task Manager API — учебный проект по веб-программированию на FastAPI"
 requires-python = ">=3.11"
 

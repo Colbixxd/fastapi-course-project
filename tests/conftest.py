@@ -21,12 +21,13 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
 )
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
+from app.api.deps import get_file_storage  # noqa: E402
 from app.core.config import settings  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.session import get_session  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import User, UserRole  # noqa: E402
-from app.services.storage import FileStorage, get_file_storage  # noqa: E402
+from app.services.storage import FileStorage  # noqa: E402
 
 TEST_MAX_UPLOAD = 1024 * 1024  # 1 МБ — чтобы тест на превышение размера был быстрым
 PASSWORD = "password123"

@@ -10,12 +10,89 @@
 python -m venv .venv
 .venv\Scripts\activate          # Windows
 pip install -r requirements-dev.txt   # зависимости приложения + тесты и линтер
-copy .env.example .env          # настройки (DATABASE_URL и т.д.)
+copy .env.example .env          # настройки; впишите свой APP_SECRET_KEY (см. ниже)
 alembic upgrade head            # создать/обновить схему БД
 uvicorn app.main:app --reload
 ```
 
 Документация: http://127.0.0.1:8000/docs
+
+## Архитектура (ЛР №8)
+
+```text
+HTTP-запрос
+  │
+  ├─ middleware: RequestLoggingMiddleware (лог + X-Request-ID), BodySizeLimitMiddleware (413 до разбора тела)
+  ▼
+app/api/v1/*.py        маршруты: принимают запрос, вызывают сервис, возвращают схему ответа
+  │  Depends(...)      app/api/deps.py собирает сервисы из репозиториев (внедрение зависимостей)
+  ▼
+app/services/*.py      бизнес-логика и правила доступа (AccessPolicy), бросают AppError
+  ▼
+app/repositories/*.py  запросы к БД через SQLAlchemy (фильтры, пагинация, жадная загрузка)
+  ▼
+app/models/*.py        ORM-модели  ←→  БД (схема — миграции Alembic)
+
+app/schemas/*.py       Pydantic-схемы входа и выхода
+app/core/              config (pydantic-settings), security (JWT, Argon2), exceptions,
+                       error_handlers, logging, middleware
+```
+
+- Маршруты не содержат логики и не работают с БД — только вызов сервиса.
+- Сервисы не зависят от FastAPI: они бросают `NotFoundError`, `ForbiddenError`, `ConflictError` и т.д.
+  из `app/core/exceptions.py`, а `app/core/error_handlers.py` превращает их в HTTP-ответ.
+- Репозитории получают сессию в конструкторе; одна сессия на запрос общая для всех репозиториев.
+- Благодаря DI сервис можно протестировать с заглушкой вместо репозитория (`tests/test_access_policy.py`).
+
+### Единый формат ошибок
+
+```json
+{"error": {"code": "not_found", "message": "Task 42 not found", "details": {}}}
+```
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Invalid input data",
+    "details": [{"field": "email", "message": "value is not a valid email address: ..."}]
+  }
+}
+```
+
+| Код | `error.code` |
+|---|---|
+| 401 | `unauthorized` (+ заголовок `WWW-Authenticate: Bearer`) |
+| 403 | `forbidden` |
+| 404 | `not_found` |
+| 405 | `method_not_allowed` |
+| 409 | `conflict` |
+| 413 | `payload_too_large` |
+| 415 | `unsupported_media_type` |
+| 422 | `validation_error` |
+| 500 | `internal_error` (подробности только в логе сервера) |
+
+### Логирование
+
+Каждый запрос пишется в лог: `2026-12-10 23:59:01 INFO app.requests [<request-id>] GET /api/v1/tasks -> 200 (4.2 ms)`.
+Идентификатор запроса берётся из заголовка `X-Request-ID` или генерируется и возвращается в ответе.
+
+### Переменные окружения
+
+Проверяются при старте (`app/core/config.py`); при ошибке приложение не запускается.
+
+| Переменная | По умолчанию | Описание |
+|---|---|---|
+| `APP_NAME` | Task Manager API | название в документации |
+| `APP_DEBUG` | false | режим отладки (SQL-запросы в лог) |
+| `LOG_LEVEL` | INFO | DEBUG / INFO / WARNING / ERROR |
+| `DATABASE_URL` | sqlite+aiosqlite:///./app.db | только асинхронные драйверы: `sqlite+aiosqlite`, `postgresql+asyncpg` |
+| `APP_SECRET_KEY` | — (обязательна) | ключ подписи JWT, ≥ 32 символов, не заглушка `change_me…` |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | 30 | срок жизни access-токена (1–1440) |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | 7 | срок жизни refresh-токена (1–90) |
+| `UPLOAD_DIR` | uploads | папка для вложений |
+| `MAX_UPLOAD_SIZE_MB` | 10 | максимальный размер файла (1–100) |
+| `EVENTS_LOG_FILE` | logs/events.log | журнал событий фоновых задач |
 
 ## Модель данных (ЛР №4)
 
@@ -146,6 +223,9 @@ ruff check .                         # линтер
 | `test_comments.py` | комментарии, подмена автора невозможна, 401/403/404/422 |
 | `test_attachments.py` | загрузка, фоновая задача, 413/415/422, скачивание, удаление файлов с диска |
 | `test_migrations.py` | `upgrade head` → `downgrade base` → `upgrade head`, модели совпадают с миграциями |
+| `test_errors.py` | единый формат ошибок 401/403/404/405/409/413/415/422/500, `X-Request-ID` |
+| `test_config.py` | проверка настроек: слабый ключ, синхронный драйвер БД, неверные лимиты |
+| `test_access_policy.py` | модульные тесты правил доступа с заглушкой репозитория |
 
 Покрытие кода тестами — около 97 %.
 
