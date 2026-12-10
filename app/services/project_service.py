@@ -6,7 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.session import get_session
+from app.models.attachment import Attachment
 from app.models.project import Project
+from app.models.task import Task
 from app.models.user import User
 from app.schemas.common import Page, PageParams
 from app.schemas.project import ProjectCreate, ProjectFilter, ProjectRead, ProjectUpdate
@@ -16,11 +18,13 @@ from app.services.permissions import (
     ensure_can_edit_project,
     ensure_can_view_project,
 )
+from app.services.storage import FileStorage, get_file_storage
 
 
 class ProjectService:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, storage: FileStorage) -> None:
         self.session = session
+        self.storage = storage
 
     async def _get(self, project_id: int) -> Project:
         project = await self.session.get(Project, project_id)
@@ -69,8 +73,17 @@ class ProjectService:
     async def delete_project(self, user: User, project_id: int) -> None:
         project = await self._get(project_id)
         ensure_can_edit_project(user, project)
+        files = list(
+            await self.session.scalars(
+                select(Attachment.file_path)
+                .join(Task, Attachment.task_id == Task.id)
+                .where(Task.project_id == project_id)
+            )
+        )
         await self.session.delete(project)
         await self.session.commit()
+        for stored_name in files:
+            self.storage.delete(stored_name)
 
     # --- участники ---------------------------------------------------------
 
@@ -112,5 +125,6 @@ class ProjectService:
 
 def get_project_service(
     session: Annotated[AsyncSession, Depends(get_session)],
+    storage: Annotated[FileStorage, Depends(get_file_storage)],
 ) -> ProjectService:
-    return ProjectService(session)
+    return ProjectService(session, storage)

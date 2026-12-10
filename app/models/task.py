@@ -9,6 +9,7 @@ from app.models.mixins import TimestampMixin
 from app.models.tag import task_tags
 
 if TYPE_CHECKING:
+    from app.models.attachment import Attachment
     from app.models.comment import Comment
     from app.models.project import Project
     from app.models.tag import Tag
@@ -52,5 +53,8 @@ class Task(TimestampMixin, Base):
     project: Mapped["Project"] = relationship(back_populates="tasks")
     tags: Mapped[list["Tag"]] = relationship(secondary=task_tags, back_populates="tasks")
     comments: Mapped[list["Comment"]] = relationship(
+        back_populates="task", cascade="all, delete-orphan", passive_deletes=True
+    )
+    attachments: Mapped[list["Attachment"]] = relationship(
         back_populates="task", cascade="all, delete-orphan", passive_deletes=True
     )

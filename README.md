@@ -54,6 +54,10 @@ User    1 --- M Comment   (comments.author_id)
 | DELETE | `/api/v1/tasks/{task_id}` | удалить задачу |
 | POST | `/api/v1/tasks/{task_id}/comments` | добавить комментарий |
 | GET | `/api/v1/tasks/{task_id}/comments` | комментарии задачи |
+| POST | `/api/v1/tasks/{task_id}/attachments` | загрузить вложение (multipart, поле `file`) |
+| GET | `/api/v1/tasks/{task_id}/attachments` | метаданные вложений задачи |
+| GET | `/api/v1/attachments/{attachment_id}` | скачать файл |
+| DELETE | `/api/v1/attachments/{attachment_id}` | удалить вложение (автор, владелец проекта, manager, admin) |
 
 ### Пагинация, фильтрация, сортировка
 
@@ -106,6 +110,18 @@ GET /api/v1/tasks?q=отчёт
 python -m app.create_admin admin@example.com --name "Администратор"
 ```
 
+## Файлы и фоновые задачи (ЛР №6)
+
+- Файлы сохраняются в `UPLOAD_DIR` (по умолчанию `uploads/`) под случайным именем `<uuid>.<ext>`;
+  в БД (`attachments`) хранятся только метаданные: `filename`, `file_path`, `content_type`, `size`, `task_id`, `user_id`, `created_at`.
+- Проверки: размер до `MAX_UPLOAD_SIZE_MB` (иначе `413`), расширение из белого списка (иначе `415`),
+  опасные расширения (`.exe`, `.bat`, `.sh`, `.ps1`, `.html`, …) запрещены даже внутри двойного расширения,
+  из имени удаляются пути (`../`) и управляющие символы, пустой файл — `422`.
+- `Content-Type` определяется по расширению, а не по заголовку клиента; файл отдаётся как `attachment` с `X-Content-Type-Options: nosniff`.
+- После загрузки запускается фоновая задача (`BackgroundTasks`): событие записывается в `EVENTS_LOG_FILE`
+  и «отправляется» уведомление владельцу проекта.
+- При удалении вложения, задачи или проекта файлы удаляются с диска.
+
 ## База данных (ЛР №2)
 
 Данные хранятся через асинхронный SQLAlchemy (`sqlite+aiosqlite` по умолчанию).
@@ -128,5 +144,6 @@ alembic history                           # список миграций
 | 0002 | add status and timestamps to tasks |
 | 0003 | add users, projects, tags, comments (старые задачи переносятся в проект «Legacy») |
 | 0004 | add auth fields, roles, project members, task creator |
+| 0005 | add attachments |
 
 Статусы задачи: `todo`, `in_progress`, `done`, `archived`.

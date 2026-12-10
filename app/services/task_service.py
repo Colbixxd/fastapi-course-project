@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.session import get_session
+from app.models.attachment import Attachment
 from app.models.project import Project
 from app.models.tag import Tag
 from app.models.task import Task
@@ -18,11 +19,13 @@ from app.services.permissions import (
     ensure_can_delete_task,
     ensure_can_view_project,
 )
+from app.services.storage import FileStorage, get_file_storage
 
 
 class TaskService:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, storage: FileStorage) -> None:
         self.session = session
+        self.storage = storage
 
     async def _load(self, task_id: int) -> Task:
         # selectinload: теги подгружаются одним дополнительным запросом (без N+1).
@@ -89,8 +92,15 @@ class TaskService:
     async def delete_task(self, user: User, task_id: int) -> None:
         task = await self.get_task(user, task_id)
         ensure_can_delete_task(user, task.project, task)
+        files = list(
+            await self.session.scalars(
+                select(Attachment.file_path).where(Attachment.task_id == task_id)
+            )
+        )
         await self.session.delete(task)
         await self.session.commit()
+        for stored_name in files:
+            self.storage.delete(stored_name)
 
     async def _get_or_create_tags(self, names: list[str]) -> list[Tag]:
         if not names:
@@ -109,5 +119,8 @@ class TaskService:
         return tags
 
 
-def get_task_service(session: Annotated[AsyncSession, Depends(get_session)]) -> TaskService:
-    return TaskService(session)
+def get_task_service(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    storage: Annotated[FileStorage, Depends(get_file_storage)],
+) -> TaskService:
+    return TaskService(session, storage)
