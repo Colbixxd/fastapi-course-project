@@ -12,7 +12,7 @@ class ProjectBase(BaseModel):
 
 
 class ProjectCreate(ProjectBase):
-    owner_id: int
+    """Владельцем становится текущий пользователь."""
 
 
 class ProjectUpdate(ProjectBase):
@@ -33,3 +33,7 @@ class ProjectFilter(BaseModel):
     q: str | None = Field(None, max_length=100, description="Поиск по названию")
     sort_by: Literal["id", "name", "created_at", "updated_at"] = "created_at"
     order: SortOrder = "desc"
+
+
+class MemberAdd(BaseModel):
+    user_id: int

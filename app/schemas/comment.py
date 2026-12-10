@@ -6,8 +6,9 @@ from app.schemas.user import UserShort
 
 
 class CommentCreate(BaseModel):
+    """Автором становится текущий пользователь."""
+
     text: str = Field(min_length=1, max_length=5000)
-    author_id: int
 
 
 class CommentRead(BaseModel):

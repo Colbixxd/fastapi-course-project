@@ -49,6 +49,7 @@ class TaskRead(TaskBase):
 
     id: int
     project_id: int
+    creator_id: int | None
     tags: list[TagRead]
     created_at: datetime
     updated_at: datetime

@@ -44,6 +44,11 @@ class Task(TimestampMixin, Base):
         ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
 
+    # Автор задачи; при удалении пользователя задача остаётся в проекте.
+    creator_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+
     project: Mapped["Project"] = relationship(back_populates="tasks")
     tags: Mapped[list["Tag"]] = relationship(secondary=task_tags, back_populates="tasks")
     comments: Mapped[list["Comment"]] = relationship(

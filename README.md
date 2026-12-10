@@ -31,14 +31,22 @@ User    1 --- M Comment   (comments.author_id)
 
 | Метод | Путь | Описание |
 |---|---|---|
-| POST | `/api/v1/users` | создать пользователя (временно, до ЛР №5) |
-| GET | `/api/v1/users` | список пользователей |
-| GET | `/api/v1/users/{user_id}` | пользователь по id |
+| POST | `/api/v1/auth/register` | регистрация (201) |
+| POST | `/api/v1/auth/login` | вход, form-data `username`=email и `password` → пара токенов |
+| POST | `/api/v1/auth/refresh` | новая пара токенов по refresh-токену |
+| GET | `/api/v1/users/me` | текущий пользователь |
+| PUT | `/api/v1/users/me` | изменить свой профиль (и пароль) |
+| GET | `/api/v1/users` | список пользователей (admin, manager) |
+| GET | `/api/v1/users/{user_id}` | пользователь по id (admin, manager) |
+| PATCH | `/api/v1/users/{user_id}/role` | сменить роль (admin) |
 | POST | `/api/v1/projects` | создать проект |
 | GET | `/api/v1/projects` | список проектов |
 | GET | `/api/v1/projects/{project_id}` | проект по id |
 | PUT | `/api/v1/projects/{project_id}` | обновить проект |
 | DELETE | `/api/v1/projects/{project_id}` | удалить проект вместе с задачами |
+| GET | `/api/v1/projects/{project_id}/members` | участники проекта |
+| POST | `/api/v1/projects/{project_id}/members` | добавить участника (владелец, admin) |
+| DELETE | `/api/v1/projects/{project_id}/members/{user_id}` | удалить участника |
 | POST | `/api/v1/projects/{project_id}/tasks` | создать задачу в проекте |
 | GET | `/api/v1/tasks` | список задач |
 | GET | `/api/v1/tasks/{task_id}` | задача по id |
@@ -67,6 +75,37 @@ GET /api/v1/tasks?q=отчёт
 `size` — от 1 до 100. Теги задач подгружаются через `selectinload`, авторы
 комментариев — через `joinedload`, поэтому проблемы N+1 нет.
 
+## Аутентификация и авторизация (ЛР №5)
+
+1. `POST /auth/register` — пароль сохраняется только в виде хэша Argon2id.
+2. `POST /auth/login` — сервер возвращает `access_token` (30 мин) и `refresh_token` (7 дней), это JWT с подписью HS256.
+3. Клиент передаёт `Authorization: Bearer <access_token>`; зависимость `get_current_user` проверяет токен.
+4. Когда access-токен истёк — `POST /auth/refresh`.
+
+В Swagger UI: кнопка **Authorize** → email в поле `username`, пароль.
+
+Роли: `admin`, `manager`, `user` (по умолчанию при регистрации — `user`).
+
+| Действие | Разрешено |
+|---|---|
+| Регистрация, вход | всем |
+| Свой профиль | аутентифицированным |
+| Создание проекта | аутентифицированным (становится владельцем) |
+| Просмотр проекта, его задач и комментариев | владелец, участник, manager, admin |
+| Изменение / удаление проекта, управление участниками | владелец, admin |
+| Создание и изменение задачи, комментарии | участник проекта (владелец или член), manager, admin |
+| Удаление задачи | автор задачи, владелец проекта, manager, admin |
+| Список пользователей | manager, admin |
+| Смена роли | admin |
+
+Коды ошибок: `401` — нет или неверный токен, `403` — недостаточно прав, `422` — ошибка валидации.
+
+Первого администратора создаёт консольная команда (пароль запрашивается интерактивно):
+
+```bash
+python -m app.create_admin admin@example.com --name "Администратор"
+```
+
 ## База данных (ЛР №2)
 
 Данные хранятся через асинхронный SQLAlchemy (`sqlite+aiosqlite` по умолчанию).
@@ -88,5 +127,6 @@ alembic history                           # список миграций
 | 0001 | create tasks table |
 | 0002 | add status and timestamps to tasks |
 | 0003 | add users, projects, tags, comments (старые задачи переносятся в проект «Legacy») |
+| 0004 | add auth fields, roles, project members, task creator |
 
 Статусы задачи: `todo`, `in_progress`, `done`, `archived`.
