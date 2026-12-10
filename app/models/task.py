@@ -1,10 +1,17 @@
 import enum
-from datetime import datetime
+from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Enum, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import Enum, ForeignKey, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.mixins import TimestampMixin
+from app.models.tag import task_tags
+
+if TYPE_CHECKING:
+    from app.models.comment import Comment
+    from app.models.project import Project
+    from app.models.tag import Tag
 
 
 class TaskStatus(enum.StrEnum):
@@ -14,7 +21,7 @@ class TaskStatus(enum.StrEnum):
     ARCHIVED = "archived"
 
 
-class Task(Base):
+class Task(TimestampMixin, Base):
     __tablename__ = "tasks"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -33,9 +40,12 @@ class Task(Base):
         server_default=TaskStatus.TODO.value,
         index=True,
     )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+
+    project: Mapped["Project"] = relationship(back_populates="tasks")
+    tags: Mapped[list["Tag"]] = relationship(secondary=task_tags, back_populates="tasks")
+    comments: Mapped[list["Comment"]] = relationship(
+        back_populates="task", cascade="all, delete-orphan", passive_deletes=True
     )

@@ -17,15 +17,55 @@ uvicorn app.main:app --reload
 
 Документация: http://127.0.0.1:8000/docs
 
-## Эндпоинты (ЛР №1)
+## Модель данных (ЛР №4)
+
+```text
+User    1 --- M Project   (projects.owner_id)
+Project 1 --- M Task      (tasks.project_id, ON DELETE CASCADE)
+Task    M --- M Tag       (таблица task_tags)
+Task    1 --- M Comment   (comments.task_id)
+User    1 --- M Comment   (comments.author_id)
+```
+
+## Эндпоинты
 
 | Метод | Путь | Описание |
 |---|---|---|
+| POST | `/api/v1/users` | создать пользователя (временно, до ЛР №5) |
+| GET | `/api/v1/users` | список пользователей |
+| GET | `/api/v1/users/{user_id}` | пользователь по id |
+| POST | `/api/v1/projects` | создать проект |
+| GET | `/api/v1/projects` | список проектов |
+| GET | `/api/v1/projects/{project_id}` | проект по id |
+| PUT | `/api/v1/projects/{project_id}` | обновить проект |
+| DELETE | `/api/v1/projects/{project_id}` | удалить проект вместе с задачами |
+| POST | `/api/v1/projects/{project_id}/tasks` | создать задачу в проекте |
 | GET | `/api/v1/tasks` | список задач |
 | GET | `/api/v1/tasks/{task_id}` | задача по id |
-| POST | `/api/v1/tasks` | создать задачу (201) |
 | PUT | `/api/v1/tasks/{task_id}` | обновить задачу |
-| DELETE | `/api/v1/tasks/{task_id}` | удалить задачу (204) |
+| DELETE | `/api/v1/tasks/{task_id}` | удалить задачу |
+| POST | `/api/v1/tasks/{task_id}/comments` | добавить комментарий |
+| GET | `/api/v1/tasks/{task_id}/comments` | комментарии задачи |
+
+### Пагинация, фильтрация, сортировка
+
+```text
+GET /api/v1/tasks?page=1&size=10
+GET /api/v1/tasks?sort_by=created_at&order=desc
+GET /api/v1/tasks?status=in_progress
+GET /api/v1/tasks?project_id=1
+GET /api/v1/tasks?tag=backend
+GET /api/v1/tasks?q=отчёт
+```
+
+Ответ списка:
+
+```json
+{"items": [], "total": 0, "page": 1, "size": 10, "pages": 0}
+```
+
+`size` — от 1 до 100. Теги задач подгружаются через `selectinload`, авторы
+комментариев — через `joinedload`, поэтому проблемы N+1 нет.
 
 ## База данных (ЛР №2)
 
@@ -47,5 +87,6 @@ alembic history                           # список миграций
 |---|---|
 | 0001 | create tasks table |
 | 0002 | add status and timestamps to tasks |
+| 0003 | add users, projects, tags, comments (старые задачи переносятся в проект «Legacy») |
 
 Статусы задачи: `todo`, `in_progress`, `done`, `archived`.
