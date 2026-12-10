@@ -1,38 +1,50 @@
-from app.schemas.task import TaskCreate, TaskRead, TaskUpdate
+from typing import Annotated
+
+from fastapi import Depends
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.session import get_session
+from app.models.task import Task
+from app.schemas.task import TaskCreate, TaskUpdate
 
 
 class TaskService:
-    """Хранилище задач в памяти процесса (данные теряются при перезапуске)."""
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
 
-    def __init__(self) -> None:
-        self._tasks: dict[int, TaskRead] = {}
-        self._next_id = 1
+    async def list_tasks(self) -> list[Task]:
+        result = await self.session.scalars(select(Task).order_by(Task.id))
+        return list(result)
 
-    def list_tasks(self) -> list[TaskRead]:
-        return list(self._tasks.values())
+    async def get_task(self, task_id: int) -> Task | None:
+        return await self.session.get(Task, task_id)
 
-    def get_task(self, task_id: int) -> TaskRead | None:
-        return self._tasks.get(task_id)
-
-    def create_task(self, data: TaskCreate) -> TaskRead:
-        task = TaskRead(id=self._next_id, **data.model_dump())
-        self._tasks[task.id] = task
-        self._next_id += 1
+    async def create_task(self, data: TaskCreate) -> Task:
+        task = Task(**data.model_dump())
+        self.session.add(task)
+        await self.session.commit()
+        await self.session.refresh(task)
         return task
 
-    def update_task(self, task_id: int, data: TaskUpdate) -> TaskRead | None:
-        if task_id not in self._tasks:
+    async def update_task(self, task_id: int, data: TaskUpdate) -> Task | None:
+        task = await self.get_task(task_id)
+        if task is None:
             return None
-        task = TaskRead(id=task_id, **data.model_dump())
-        self._tasks[task_id] = task
+        for field, value in data.model_dump().items():
+            setattr(task, field, value)
+        await self.session.commit()
+        await self.session.refresh(task)
         return task
 
-    def delete_task(self, task_id: int) -> bool:
-        return self._tasks.pop(task_id, None) is not None
+    async def delete_task(self, task_id: int) -> bool:
+        task = await self.get_task(task_id)
+        if task is None:
+            return False
+        await self.session.delete(task)
+        await self.session.commit()
+        return True
 
 
-_task_service = TaskService()
-
-
-def get_task_service() -> TaskService:
-    return _task_service
+def get_task_service(session: Annotated[AsyncSession, Depends(get_session)]) -> TaskService:
+    return TaskService(session)
