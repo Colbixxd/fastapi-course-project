@@ -11,6 +11,7 @@ python -m venv .venv
 .venv\Scripts\activate          # Windows
 pip install -r requirements.txt
 copy .env.example .env          # настройки (DATABASE_URL и т.д.)
+alembic upgrade head            # создать/обновить схему БД
 uvicorn app.main:app --reload
 ```
 
@@ -30,3 +31,21 @@ uvicorn app.main:app --reload
 
 Данные хранятся через асинхронный SQLAlchemy (`sqlite+aiosqlite` по умолчанию).
 Строка подключения берётся из переменной окружения `DATABASE_URL` (см. `.env.example`).
+
+## Миграции (ЛР №3)
+
+Структура БД меняется только миграциями Alembic (папка `migrations/`).
+
+```bash
+alembic upgrade head                      # применить все миграции
+alembic downgrade -1                      # откатить последнюю
+alembic revision --autogenerate -m "..."  # создать миграцию по изменениям моделей
+alembic history                           # список миграций
+```
+
+| Ревизия | Описание |
+|---|---|
+| 0001 | create tasks table |
+| 0002 | add status and timestamps to tasks |
+
+Статусы задачи: `todo`, `in_progress`, `done`, `archived`.
