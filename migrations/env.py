@@ -20,7 +20,8 @@ target_metadata = Base.metadata
 
 # Строка подключения берётся из настроек приложения (переменная окружения DATABASE_URL),
 # а не из alembic.ini, чтобы не дублировать её и не хранить секреты в репозитории.
-DATABASE_URL = get_settings().database_url
+# Тесты передают свою БД через config.attributes["database_url"].
+DATABASE_URL = config.attributes.get("database_url") or get_settings().database_url
 
 
 def _configure(**kwargs) -> None:

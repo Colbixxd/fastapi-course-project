@@ -9,7 +9,7 @@
 ```bash
 python -m venv .venv
 .venv\Scripts\activate          # Windows
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # зависимости приложения + тесты и линтер
 copy .env.example .env          # настройки (DATABASE_URL и т.д.)
 alembic upgrade head            # создать/обновить схему БД
 uvicorn app.main:app --reload
@@ -121,6 +121,33 @@ python -m app.create_admin admin@example.com --name "Администратор"
 - После загрузки запускается фоновая задача (`BackgroundTasks`): событие записывается в `EVENTS_LOG_FILE`
   и «отправляется» уведомление владельцу проекта.
 - При удалении вложения, задачи или проекта файлы удаляются с диска.
+
+## Тесты (ЛР №7)
+
+```bash
+pytest                               # все тесты
+pytest --cov --cov-report=term       # с отчётом о покрытии
+pytest tests/test_tasks.py -k delete # выборочно
+ruff check .                         # линтер
+```
+
+- Интеграционные тесты на `pytest` + `httpx.AsyncClient` (`ASGITransport`), асинхронные через `pytest-asyncio`.
+- Каждый тест получает **свою БД SQLite в памяти** (фикстура `engine`), основная БД не используется.
+- Зависимости FastAPI переопределяются через `app.dependency_overrides`: `get_session` → тестовая БД,
+  `get_file_storage` → временная папка `tmp_path`.
+- Фикстуры `user`, `other_user`, `manager`, `admin`, `project`, `task`, `make_user` готовят данные.
+
+| Файл | Что проверяется |
+|---|---|
+| `test_auth.py` | регистрация (201), хэш пароля, вход (200 + токены), 401 при неверных данных, refresh, просроченный и поддельный токен, 409, 422 |
+| `test_users.py` | `/users/me`, 401 без токена, смена профиля и пароля, роли, 403 |
+| `test_projects.py` | создание, список (только доступные), пагинация, сортировка, поиск, 403 на чужой проект, 404, участники |
+| `test_tasks.py` | CRUD задач, теги, фильтры `status`/`tag`/`project_id`/`q`, сортировка, 422 на неверные параметры, правила удаления |
+| `test_comments.py` | комментарии, подмена автора невозможна, 401/403/404/422 |
+| `test_attachments.py` | загрузка, фоновая задача, 413/415/422, скачивание, удаление файлов с диска |
+| `test_migrations.py` | `upgrade head` → `downgrade base` → `upgrade head`, модели совпадают с миграциями |
+
+Покрытие кода тестами — около 97 %.
 
 ## База данных (ЛР №2)
 
