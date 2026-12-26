@@ -14,6 +14,7 @@
 | 6 | `lab-06-files` | вложения к задачам, проверка файлов, фоновые задачи |
 | 7 | `lab-07-tests` | интеграционные тесты pytest + httpx, покрытие ~97 % |
 | 8 | `lab-08-architecture` | слой репозиториев, DI, единый формат ошибок, логирование, проверка настроек |
+| 9 | `lab-09-docker` | Dockerfile, Docker Compose: приложение + PostgreSQL, тома, проверки здоровья |
 
 ## Запуск
 
@@ -27,6 +28,32 @@ uvicorn app.main:app --reload
 ```
 
 Документация: http://127.0.0.1:8000/docs
+
+## Запуск в Docker (ЛР №9)
+
+Нужен только Docker с Compose v2. В файле `.env` задайте `APP_SECRET_KEY` (≥ 32 символов)
+и `POSTGRES_PASSWORD` (латинские буквы и цифры), затем:
+
+```bash
+docker compose up --build       # собрать образ и запустить api + db
+docker compose ps               # состояние контейнеров (healthy)
+docker compose logs -f api      # логи приложения
+docker compose down             # остановить; данные остаются в томах
+docker compose down -v          # остановить и УДАЛИТЬ данные
+```
+
+Документация: http://localhost:8000/docs (порт меняется переменной `API_PORT`).
+
+| Сервис | Образ | Назначение |
+|---|---|---|
+| `db` | `postgres:17-alpine` | база данных, том `db_data`, проверка `pg_isready` |
+| `api` | собирается из `Dockerfile` | приложение, тома `uploads` и `logs`, проверка `GET /health` |
+
+- `api` запускается после того, как `db` стала `healthy`, и сам применяет миграции (`alembic upgrade head`).
+- Порт базы наружу не открыт: к ней обращается только `api` по имени `db` внутри сети Compose.
+- Администратор: `docker compose exec api python -m app.create_admin admin@example.com`.
+- Проверка запущенного проекта: `python scripts/smoke_test.py seed`, затем `python scripts/smoke_test.py verify`.
+- `POSTGRES_PASSWORD` применяется только при первом создании тома `db_data`.
 
 ## Архитектура (ЛР №8)
 

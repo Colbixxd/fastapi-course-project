@@ -33,7 +33,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.app_name,
         description="Сервис управления проектами и задачами",
-        version="0.8.0",
+        version="0.9.0",
         debug=settings.app_debug,
         lifespan=lifespan,
     )

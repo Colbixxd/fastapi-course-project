@@ -27,9 +27,12 @@ user_role = sa.Enum(
 
 
 def upgrade() -> None:
+    # Пересоздание таблицы нужно только SQLite, PostgreSQL выполняет ALTER TABLE.
+    recreate = "always" if op.get_context().dialect.name == "sqlite" else "never"
+
     # Пользователи, созданные до ЛР №5, получают пустой хэш: войти под ними нельзя,
     # пока администратор не задаст пароль.
-    with op.batch_alter_table("users", recreate="always") as batch_op:
+    with op.batch_alter_table("users", recreate=recreate) as batch_op:
         batch_op.add_column(
             sa.Column("hashed_password", sa.String(length=255), server_default="", nullable=False)
         )

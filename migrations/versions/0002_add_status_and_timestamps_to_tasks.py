@@ -28,9 +28,10 @@ task_status = sa.Enum(
 
 
 def upgrade() -> None:
-    # recreate="always": SQLite не позволяет ADD COLUMN с DEFAULT CURRENT_TIMESTAMP,
-    # поэтому таблица пересоздаётся с копированием существующих строк.
-    with op.batch_alter_table("tasks", recreate="always") as batch_op:
+    # SQLite не позволяет ADD COLUMN с DEFAULT CURRENT_TIMESTAMP, поэтому таблица
+    # пересоздаётся с копированием строк. PostgreSQL выполняет обычный ALTER TABLE.
+    recreate = "always" if op.get_context().dialect.name == "sqlite" else "never"
+    with op.batch_alter_table("tasks", recreate=recreate) as batch_op:
         batch_op.add_column(
             sa.Column("status", task_status, server_default="todo", nullable=False)
         )

@@ -1,0 +1,32 @@
+# Git и служебные файлы
+.git
+.gitignore
+.github
+.idea
+.vscode
+
+# Виртуальные окружения и кэш
+venv
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+
+# Секреты и локальные данные
+.env
+*.db
+*.sqlite3
+uploads
+logs
+
+# Не нужно для запуска
+tests
+scripts
+README.md
+requirements-dev.txt
+Dockerfile
+docker-compose.yml
+.dockerignore

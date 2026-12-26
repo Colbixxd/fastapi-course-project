@@ -5,7 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import settings
 
-engine = create_async_engine(settings.database_url, echo=settings.app_debug)
+# pool_pre_ping: после перезапуска БД «мёртвые» соединения заменяются новыми, а не дают ошибку 500.
+engine = create_async_engine(settings.database_url, echo=settings.app_debug, pool_pre_ping=True)
 
 if engine.dialect.name == "sqlite":
     # В SQLite проверка внешних ключей (и ON DELETE CASCADE) по умолчанию выключена.
