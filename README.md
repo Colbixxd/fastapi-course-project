@@ -1,6 +1,13 @@
 # Task Manager API
 
+[![CI](https://github.com/Colbixxd/fastapi-course-project/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Colbixxd/fastapi-course-project/actions/workflows/ci.yml)
+
 Учебный проект по дисциплине «Веб-программирование» — сервис управления проектами и задачами на FastAPI.
+
+## Описание
+
+REST API, в котором пользователи создают проекты, приглашают участников, ведут задачи с тегами и статусами,
+пишут комментарии и прикладывают файлы. Доступ разграничен ролями `admin`, `manager`, `user` и участием в проекте.
 
 Каждая лабораторная работа выполняется в отдельной ветке `lab-XX-...`.
 
@@ -15,24 +22,44 @@
 | 7 | `lab-07-tests` | интеграционные тесты pytest + httpx, покрытие ~97 % |
 | 8 | `lab-08-architecture` | слой репозиториев, DI, единый формат ошибок, логирование, проверка настроек |
 | 9 | `lab-09-docker` | Dockerfile, Docker Compose: приложение + PostgreSQL, тома, проверки здоровья |
+| 10 | `lab-10-cicd` | GitHub Actions (линтер, тесты, сборка образа), скрипт деплоя, документация |
 
-## Запуск
+## Технологии
+
+- Python 3.12, FastAPI, Pydantic
+- SQLAlchemy (async), Alembic, PostgreSQL (в Docker) или SQLite (локально)
+- JWT (PyJWT), Argon2id
+- pytest, httpx, ruff
+- Docker, Docker Compose, GitHub Actions
+
+## Требования к окружению
+
+- для запуска в контейнерах: Docker с Compose v2;
+- для локальной разработки: Python 3.11 или новее (проверяется на 3.12), Git.
+
+## Установка
 
 ```bash
+git clone https://github.com/Colbixxd/fastapi-course-project.git
+cd fastapi-course-project
 python -m venv .venv
-.venv\Scripts\activate          # Windows
-pip install -r requirements-dev.txt   # зависимости приложения + тесты и линтер
-copy .env.example .env          # настройки; впишите свой APP_SECRET_KEY (см. ниже)
+.venv\Scripts\activate               # Windows; в Linux/macOS: source .venv/bin/activate
+pip install -r requirements-dev.txt  # зависимости приложения + тесты и линтер
+copy .env.example .env               # Linux/macOS: cp; впишите свой APP_SECRET_KEY
+```
+
+## Локальный запуск
+
+```bash
 alembic upgrade head            # создать/обновить схему БД
 uvicorn app.main:app --reload
 ```
 
-Документация: http://127.0.0.1:8000/docs
-
 ## Запуск в Docker (ЛР №9)
 
-Нужен только Docker с Compose v2. В файле `.env` задайте `APP_SECRET_KEY` (≥ 32 символов)
-и `POSTGRES_PASSWORD` (латинские буквы и цифры), затем:
+Самый короткий путь — `python scripts/deploy.py`: скрипт сам создаст `.env`, соберёт образ и дождётся
+готовности контейнеров. Вручную: скопируйте `.env.example` в `.env`, задайте `APP_SECRET_KEY`
+(≥ 32 символов) и `POSTGRES_PASSWORD` (латинские буквы и цифры), затем:
 
 ```bash
 docker compose up --build       # собрать образ и запустить api + db
@@ -54,6 +81,80 @@ docker compose down -v          # остановить и УДАЛИТЬ дан�
 - Администратор: `docker compose exec api python -m app.create_admin admin@example.com`.
 - Проверка запущенного проекта: `python scripts/smoke_test.py seed`, затем `python scripts/smoke_test.py verify`.
 - `POSTGRES_PASSWORD` применяется только при первом создании тома `db_data`.
+
+## Документация API
+
+После запуска: Swagger UI — http://localhost:8000/docs, ReDoc — http://localhost:8000/redoc,
+схема OpenAPI — http://localhost:8000/openapi.json.
+
+## Примеры запросов
+
+```bash
+# регистрация и вход
+curl -X POST http://localhost:8000/api/v1/auth/register -H "Content-Type: application/json" \
+  -d '{"email": "ivan@example.com", "full_name": "Ivan Petrov", "password": "strong-pass-1"}'
+curl -X POST http://localhost:8000/api/v1/auth/login -d "username=ivan@example.com&password=strong-pass-1"
+
+# TOKEN — значение access_token из ответа на вход
+curl -X POST http://localhost:8000/api/v1/projects -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"name": "Course project"}'
+curl -X POST http://localhost:8000/api/v1/projects/1/tasks -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"title": "Write report", "tags": ["docs"]}'
+curl "http://localhost:8000/api/v1/tasks?status=todo&sort_by=created_at&order=desc" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+## Переменные окружения
+
+Образец — `.env.example`. Значения проверяются при старте (`app/core/config.py`); при ошибке приложение не запускается.
+
+| Переменная | По умолчанию | Описание |
+|---|---|---|
+| `APP_NAME` | Task Manager API | название в документации |
+| `APP_DEBUG` | false | режим отладки (SQL-запросы в лог) |
+| `LOG_LEVEL` | INFO | DEBUG / INFO / WARNING / ERROR |
+| `DATABASE_URL` | sqlite+aiosqlite:///./app.db | только асинхронные драйверы: `sqlite+aiosqlite`, `postgresql+asyncpg` |
+| `APP_SECRET_KEY` | — (обязательна) | ключ подписи JWT, ≥ 32 символов, не заглушка `change_me…` |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | 30 | срок жизни access-токена (1–1440) |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | 7 | срок жизни refresh-токена (1–90) |
+| `UPLOAD_DIR` | uploads | папка для вложений |
+| `MAX_UPLOAD_SIZE_MB` | 10 | максимальный размер файла (1–100) |
+| `EVENTS_LOG_FILE` | logs/events.log | журнал событий фоновых задач |
+
+Только для Docker Compose (строка `DATABASE_URL` для контейнера собирается из них):
+
+| Переменная | По умолчанию | Описание |
+|---|---|---|
+| `POSTGRES_DB` | taskmanager | имя базы данных |
+| `POSTGRES_USER` | taskmanager | пользователь базы данных |
+| `POSTGRES_PASSWORD` | — (обязательна) | пароль базы данных, латинские буквы и цифры |
+| `API_PORT` | 8000 | порт приложения на компьютере или сервере |
+
+## CI/CD и деплой (ЛР №10)
+
+При каждом push и pull request GitHub Actions (`.github/workflows/ci.yml`) выполняет три задания:
+
+| Задание | Что делает |
+|---|---|
+| `lint` | `ruff check .` |
+| `test` | `pytest` с покрытием, порог — 90 % |
+| `build` | после успешных `lint` и `test`: сборка образа, пробный деплой в Docker Compose, запросы к API, проверка сохранности данных после пересоздания контейнеров |
+
+Деплой на сервер (нужны Git, Docker и Python 3):
+
+```bash
+git clone https://github.com/Colbixxd/fastapi-course-project.git
+cd fastapi-course-project
+python3 scripts/deploy.py
+```
+
+Скрипт создаёт `.env` со случайными секретами (если файла ещё нет), собирает образ, запускает контейнеры
+и ждёт, пока они станут `healthy`. Миграции применяются автоматически при старте `api`.
+
+- Обновление: `git pull`, затем снова `python3 scripts/deploy.py`; `.env` и данные сохраняются.
+- Откат кода: `git checkout <коммит>` и повторный запуск скрипта. Миграции при этом назад не откатываются.
+- Резервная копия: `docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup.sql`.
+- Для открытого доступа из интернета перед приложением нужен обратный прокси с HTTPS (nginx, Caddy).
 
 ## Архитектура (ЛР №8)
 
@@ -114,23 +215,6 @@ app/core/              config (pydantic-settings), security (JWT, Argon2), excep
 
 Каждый запрос пишется в лог: `2026-12-10 23:59:01 INFO app.requests [<request-id>] GET /api/v1/tasks -> 200 (4.2 ms)`.
 Идентификатор запроса берётся из заголовка `X-Request-ID` или генерируется и возвращается в ответе.
-
-### Переменные окружения
-
-Проверяются при старте (`app/core/config.py`); при ошибке приложение не запускается.
-
-| Переменная | По умолчанию | Описание |
-|---|---|---|
-| `APP_NAME` | Task Manager API | название в документации |
-| `APP_DEBUG` | false | режим отладки (SQL-запросы в лог) |
-| `LOG_LEVEL` | INFO | DEBUG / INFO / WARNING / ERROR |
-| `DATABASE_URL` | sqlite+aiosqlite:///./app.db | только асинхронные драйверы: `sqlite+aiosqlite`, `postgresql+asyncpg` |
-| `APP_SECRET_KEY` | — (обязательна) | ключ подписи JWT, ≥ 32 символов, не заглушка `change_me…` |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | 30 | срок жизни access-токена (1–1440) |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | 7 | срок жизни refresh-токена (1–90) |
-| `UPLOAD_DIR` | uploads | папка для вложений |
-| `MAX_UPLOAD_SIZE_MB` | 10 | максимальный размер файла (1–100) |
-| `EVENTS_LOG_FILE` | logs/events.log | журнал событий фоновых задач |
 
 ## Модель данных (ЛР №4)
 

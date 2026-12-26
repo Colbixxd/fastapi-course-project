@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Установка зависимостей
+        run: pip install -r requirements-dev.txt
+      - name: Линтер ruff
+        run: ruff check --output-format=github .
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Установка зависимостей
+        run: pip install -r requirements-dev.txt
+      - name: Тесты с проверкой покрытия
+        run: pytest --cov --cov-report=term --cov-fail-under=90
+
+  # Сборка образа и пробный деплой: проект запускается в Docker Compose так же, как на сервере.
+  build:
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Сборка образа и запуск (scripts/deploy.py)
+        run: python3 scripts/deploy.py
+      - name: Состояние контейнеров
+        run: docker compose ps
+      - name: Создание данных через API
+        run: python3 scripts/smoke_test.py seed
+      - name: Пересоздание контейнеров
+        run: |
+          docker compose down
+          docker compose up -d --wait
+          docker compose ps
+      - name: Данные сохранились в томах
+        run: python3 scripts/smoke_test.py verify
+      - name: Содержимое образа и тома
+        run: |
+          docker compose exec -T api sh -c "id && ls -A /app"
+          docker image ls task-manager-api
+          docker volume ls
+      - name: Логи контейнеров
+        if: always()
+        run: docker compose logs --no-color
